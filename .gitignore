@@ -1,0 +1,8 @@
+.pio/
+.venv/
+.vscode/
+*.o
+*.elf
+# generated from src/web/index.html by tools/gen_webpage.py
+src/web/webpage.h
+.commandcode/

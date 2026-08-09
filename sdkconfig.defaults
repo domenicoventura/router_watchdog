@@ -1,0 +1,47 @@
+# ESP32-S3-WROOM-1 N16R8: 16 MB flash, 8 MB PSRAM.
+# N16R8 ships 8 MB OCTAL PSRAM -> CONFIG_SPIRAM_MODE_OCT. For 2/4 MB quad
+# PSRAM modules (e.g. N16R2) use CONFIG_SPIRAM_MODE_QUAD instead.
+
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
+
+# Free up internal DRAM: WiFi/lwIP buffers go to the 8 MB PSRAM.
+CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
+
+# OTA with rollback: the new app must mark itself valid or the bootloader
+# reverts to the previous slot.
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+
+CONFIG_LOG_DEFAULT_LEVEL_INFO=y
+CONFIG_LWIP_MAX_SOCKETS=16
+CONFIG_ESP_HTTPS_SERVER_ENABLE=y
+
+# Chrome (Android) sends larger HTTP request headers than Firefox (long User-Agent
+# plus sec-ch-ua / Sec-Fetch-* fields) and longer URIs; the 512-byte defaults make
+# esp_http_server answer 431. Raise the limits so mobile Chrome always fits.
+CONFIG_HTTPD_MAX_REQ_HDR_LEN=2048
+CONFIG_HTTPD_MAX_URI_LEN=1024
+
+CONFIG_ESP_TLS_SERVER=y
+# Keep the default 16 KB TLS input buffer. Reducing it to 8 KB broke OTA
+# uploads: browsers send full-size TLS records (up to 16 KB of plaintext)
+# when streaming a firmware body, and mbedTLS fails the read with
+# MBEDTLS_ERR_SSL_BAD_INPUT_DATA when a record exceeds the in-buffer
+# (esp-idf issue #17816). DYNAMIC_BUFFER keeps the I/O buffers allocated
+# only while data is actually in flight, so the memory cost stays low.
+CONFIG_MBEDTLS_SSL_IN_CONTENT_LEN=16384
+CONFIG_MBEDTLS_DYNAMIC_BUFFER=y
+CONFIG_MBEDTLS_PEM_PARSE_C=y
+CONFIG_MBEDTLS_X509_CRT_PARSE_C=y
+CONFIG_MBEDTLS_X509_CRT_WRITE_C=y
+CONFIG_MBEDTLS_PK_WRITE_C=y
+CONFIG_MBEDTLS_ECP_C=y
+CONFIG_MBEDTLS_ECDSA_C=y
+CONFIG_MBEDTLS_ECDH_C=y
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192

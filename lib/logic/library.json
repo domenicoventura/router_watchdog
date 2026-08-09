@@ -1,0 +1,9 @@
+{
+  "name": "logic",
+  "version": "1.0.0",
+  "description": "Pure-C state machines and configuration model for the network watchdog",
+  "build": {
+    "srcDir": ".",
+    "srcFiles": ["*.c"]
+  }
+}

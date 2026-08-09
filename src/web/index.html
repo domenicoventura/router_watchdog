@@ -1,0 +1,603 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="theme-color" content="#0b0f14">
+<title>Network Recovery</title>
+<style>
+:root{--bg:#0b0f14;--card:#131a22;--card2:#0f151c;--line:#1f2a35;--txt:#d7e1ea;--dim:#7c8b99;
+--ok:#2fd68b;--warn:#ffb454;--bad:#ff5d5d;--acc:#3b82f6;}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--txt);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:14px;max-width:520px;margin:0 auto;padding-bottom:40px}
+h1{font-size:20px;letter-spacing:.08em;font-weight:800;color:#fff}
+.sub{color:var(--dim);font-size:12px;margin-top:2px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-top:14px}
+.row{display:flex;align-items:center;gap:8px;padding:6px 0}
+.row .sp{flex:1;color:var(--dim)}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block;background:#2a3540;transition:.2s}
+.dot.on{background:var(--ok);box-shadow:0 0 10px var(--ok)}
+.dot.off{background:var(--bad)}
+.dot.warn{background:var(--warn);box-shadow:0 0 10px var(--warn)}
+.dot.blink{animation:dotblink 1.2s ease-in-out infinite}
+@keyframes dotblink{0%,100%{opacity:1}50%{opacity:.25}}
+.bigrelay{display:flex;align-items:center;gap:12px;padding:4px 0 10px}
+.bigrelay .dot{width:16px;height:16px}
+.bigrelay .rl{font-size:26px;font-weight:800}
+.btnrow{display:flex;gap:8px}
+button{flex:1;border:0;border-radius:10px;padding:12px 0;font-size:15px;font-weight:700;cursor:pointer;color:#fff;background:#1c2733;transition:.15s}
+button:active{transform:scale(.97)}
+button.primary{background:var(--ok);color:#04240f}
+button.danger{background:var(--bad);color:#2a0505}
+button.warn{background:var(--warn);color:#2a1a00}
+button:disabled{opacity:.4;cursor:not-allowed}
+.progress{height:8px;background:#1c2733;border-radius:6px;margin-top:8px;overflow:hidden}
+.progress>div{height:100%;background:var(--warn);width:0%;transition:width .3s}
+.tag{font-size:11px;padding:2px 8px;border-radius:20px;background:#1c2733;color:var(--dim)}
+.tabs{display:flex;gap:6px;margin-top:16px}
+.tabs button{flex:0 0 auto;padding:9px 14px;font-size:13px;border-radius:9px}
+.tabs button.active{background:var(--acc);color:#fff}
+label{display:block;font-size:12px;color:var(--dim);margin:10px 0 4px}
+input,select{width:100%;background:var(--card2);border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:9px 10px;font-size:14px}
+input:focus,select:focus{outline:none;border-color:var(--acc)}
+.hidden{display:none}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+hr{border:0;border-top:1px solid var(--line);margin:12px 0}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#0d1620;border:1px solid var(--line);padding:9px 16px;border-radius:10px;font-size:13px;display:none;max-width:90%;text-align:center}
+ul#ev{list-style:none}
+ul#ev li{padding:7px 0;border-bottom:1px solid var(--line);font-size:13px;display:flex;gap:8px;align-items:baseline}
+ul#ev .t{color:var(--dim);font-variant-numeric:tabular-nums;flex:0 0 74px}
+ul#ev .m{flex:1}
+.probe{display:grid;grid-template-columns:1.2fr 1fr .6fr 1fr auto;gap:6px;margin-top:6px}
+.probe input,.probe select{padding:7px 8px;font-size:13px}
+.probe .del{flex:0 0 auto;background:#3a2222;color:var(--bad);padding:7px 10px}
+.smallbtn{flex:0 0 auto;padding:8px 12px;font-size:13px}
+.file{background:var(--card2);border:1px dashed var(--line);border-radius:10px;padding:14px;text-align:center;margin-top:8px;cursor:pointer}
+.mono{font-family:ui-monospace,Menlo,monospace;font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <h1>NETWORK WATCHDOG</h1>
+  <div class="sub" id="meta">connecting…</div>
+</header>
+
+<nav class="tabs">
+  <button data-tab="tab-status" class="active">Status</button>
+  <button data-tab="tab-config">Config</button>
+  <button data-tab="tab-watchdog">Watchdog</button>
+  <button data-tab="tab-events">Events</button>
+</nav>
+
+<!-- ============ STATUS ============ -->
+<section id="tab-status">
+  <div class="card">
+    <div class="bigrelay">
+      <span class="dot" id="r-dot"></span>
+      <span class="rl" id="r-label">—</span>
+    </div>
+    <div class="btnrow">
+      <button class="primary" id="b-on">ON</button>
+      <button id="b-off">OFF</button>
+      <button class="warn" id="b-reboot">REBOOT</button>
+    </div>
+    <div class="hidden" id="reboot-box">
+      <div class="row"><span class="sp" id="reboot-phase">Power OFF</span><span id="reboot-rem">—</span></div>
+      <div class="progress"><div id="reboot-bar"></div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row"><span class="sp">Watchdog</span><span class="dot" id="wd-dot"></span><b id="wd-state">—</b></div>
+    <div class="row"><span class="sp">Failures (consecutive)</span><span id="wd-failures" class="mono">0</span></div>
+    <div class="row"><span class="sp">Power cycles in window</span><span id="wd-reboots" class="mono">0 / —</span></div>
+    <div class="row"><span class="sp">Mode</span><span id="wd-mode" class="tag">—</span></div>
+  </div>
+
+  <div class="card">
+    <div class="row"><span class="sp">STA (LAN)</span><span class="dot" id="sta-dot"></span><b id="sta-state">—</b><span id="sta-ip" class="tag mono"></span></div>
+    <div class="row"><span class="sp">SoftAP</span><span class="dot" id="ap-dot"></span><b id="ap-state">—</b></div>
+    <div class="row"><span class="sp">RSSI</span><span id="rssi" class="mono">—</span></div>
+  </div>
+
+  <div class="card">
+    <div class="row"><span class="sp">MQTT</span><span class="dot" id="mq-dot"></span><b id="mq-state">—</b></div>
+    <div class="row"><span class="sp">Event topic</span><span id="mq-topic" class="mono">—</span></div>
+  </div>
+
+  <div class="card">
+    <div class="row"><span class="sp">Last reboot</span><span id="last-reboot" class="mono">—</span></div>
+    <div class="row"><span class="sp">Reset reason</span><span id="esp32-reset" class="mono">—</span></div>
+    <div class="row"><span class="sp">Boot policy</span><span id="boot-policy" class="tag">—</span></div>
+  </div>
+</section>
+
+<!-- ============ CONFIG ============ -->
+<section id="tab-config" class="hidden">
+  <div class="card">
+    <label>Device name</label>
+    <input id="c-name" maxlength="39">
+    <label>Boot relay policy</label>
+    <select id="c-policy">
+      <option value="always_on">Always ON</option>
+      <option value="restore_last">Restore last state</option>
+      <option value="always_off">Always OFF</option>
+    </select>
+    <hr>
+    <div class="g2">
+      <div><label>SoftAP SSID</label><input id="c-apssid" maxlength="32"></div>
+      <div><label>SoftAP password (empty = keep current)</label><input id="c-appass" type="password" placeholder="keep current" maxlength="63"></div>
+      <div><label>AP channel</label><input id="c-apch" type="number" min="1" max="13"></div>
+      <div><label>AP max clients</label><input id="c-apcl" type="number" min="1" max="8"></div>
+    </div>
+    <hr>
+    <label><input id="c-wen" type="checkbox" style="width:auto"> Enable STA (LAN) connection</label>
+    <div class="g2">
+      <div><label>STA SSID</label><input id="c-wssid" maxlength="32"></div>
+      <div><label>STA password (empty = keep current)</label><input id="c-wpass" type="password" placeholder="keep current" maxlength="63"></div>
+    </div>
+    <hr>
+    <div class="g2">
+      <div><label>HTTPS user</label><input id="c-huser" maxlength="31"></div>
+      <div><label>HTTPS password (empty = keep current)</label><input id="c-hpass" type="password" placeholder="keep current" maxlength="63"></div>
+    </div>
+    <hr>
+    <label><input id="c-me" type="checkbox" style="width:auto"> MQTT enabled (events → broker)</label>
+    <div class="g2">
+      <div><label>Broker host</label><input id="c-mhost" placeholder="broker.emqx.io" maxlength="127"></div>
+      <div><label>Port</label><input id="c-mport" type="number" min="1" max="65535" value="1883"></div>
+      <div><label>Username (empty = anonymous)</label><input id="c-muser" maxlength="63"></div>
+      <div><label>Password (empty = none)</label><input id="c-mpass" type="password" maxlength="63"></div>
+      <div><label>Topic base</label><input id="c-mtopic" placeholder="plug" maxlength="95"></div>
+      <div><label><input id="c-mtls" type="checkbox" style="width:auto"> Use TLS (8883)</label></div>
+    </div>
+    <div class="btnrow" style="margin-top:14px">
+      <button class="primary" id="b-savecfg">SAVE CONFIG</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 style="font-size:15px;margin-bottom:6px">Firmware</h3>
+    <div class="row"><span class="sp">Version</span><span id="fw-ver" class="tag mono">—</span></div>
+    <div class="row"><span class="sp">OTA slot</span><span class="mono"><span id="ota-dot" class="dot"></span><span id="ota-slot">—</span></span></div>
+    <label>Upload new firmware (OTA, requires auth)</label>
+    <div class="file" id="ota-zone">Tap to choose .bin file</div>
+    <input type="file" id="ota-file" class="hidden" accept=".bin">
+    <div class="btnrow" style="margin-top:12px">
+      <button class="danger" id="b-factory">FACTORY RESET</button>
+      <button id="b-rebootdev">REBOOT DEVICE</button>
+    </div>
+  </div>
+</section>
+
+<!-- ============ WATCHDOG ============ -->
+<section id="tab-watchdog" class="hidden">
+  <div class="card">
+    <label><input id="w-en" type="checkbox" style="width:auto"> Watchdog enabled</label>
+    <label>Trigger mode</label>
+    <select id="w-mode">
+      <option value="all">ALL probes must fail (recommended)</option>
+      <option value="any">ANY probe fails</option>
+    </select>
+    <div class="g2">
+      <div><label>Probe interval (ms)</label><input id="w-interval" type="number"></div>
+      <div><label>Probe timeout (ms)</label><input id="w-timeout" type="number"></div>
+      <div><label>Failure threshold</label><input id="w-fthr" type="number"></div>
+      <div><label>Confirm failures</label><input id="w-cfrm" type="number"></div>
+      <div><label>Success threshold (recovery)</label><input id="w-sthr" type="number"></div>
+      <div><label>Max reboots / window</label><input id="w-max" type="number"></div>
+      <div><label>Boot grace (ms)</label><input id="w-grace" type="number"></div>
+      <div><label>Power-off duration (ms)</label><input id="w-off" type="number"></div>
+    </div>
+    <label>Rate limit window (ms)</label>
+    <input id="w-window" type="number">
+    <hr>
+    <label>Probes</label>
+    <div id="probes"></div>
+    <div class="btnrow" style="margin-top:10px">
+      <button id="b-addprobe">ADD PROBE</button>
+    </div>
+    <div class="btnrow" style="margin-top:12px">
+      <button class="primary" id="b-savewd">SAVE WATCHDOG</button>
+      <button id="b-resetwd">RESET COUNTERS</button>
+    </div>
+    <p style="font-size:11px;color:var(--dim);margin-top:10px">
+      Healthy → Suspect after failure_threshold failures → power cycle after
+      confirm_failures more. A single timeout never reboots anything.
+    </p>
+  </div>
+</section>
+
+<!-- ============ EVENTS ============ -->
+<section id="tab-events" class="hidden">
+  <div class="card">
+    <div class="btnrow" style="margin-bottom:6px">
+      <button class="danger smallbtn" id="b-clearev" style="margin-left:auto">CLEAR</button>
+    </div>
+    <ul id="ev"></ul>
+  </div>
+</section>
+
+<div id="toast"></div>
+
+<script>
+"use strict";
+let creds = null;
+try { creds = JSON.parse(localStorage.getItem("nw_creds") || "null"); } catch(e){ creds = null; }
+let statusCache = null;
+let lastReq = 0;
+
+const $ = id => document.getElementById(id);
+function toast(msg, ms){ const t=$("toast"); t.textContent=msg; t.style.display="block"; clearTimeout(toast._h); toast._h=setTimeout(()=>t.style.display="none", ms||2600); }
+function authHeader(){ return creds ? {"Authorization":"Basic "+btoa(creds.user+":"+creds.pass)} : {}; }
+function askCreds(){
+  const u = prompt("HTTPS Basic auth - user (default: admin)");
+  if (u === null) return null;
+  const p = prompt("Password (default: derived from MAC, see README)");
+  if (p === null) return null;
+  creds = {user:u, pass:p};
+  localStorage.setItem("nw_creds", JSON.stringify(creds));
+  return creds;
+}
+async function api(path, opts={}){
+  for (let attempt = 0; attempt < 2; attempt++) {
+    let r;
+    try {
+      r = await fetch(path, {...opts, headers:{...authHeader(), ...(opts.headers||{})}});
+    } catch(e){ throw new Error("network error"); }
+    if (r.status === 401 && !opts._tried) {
+      if (!askCreds()) throw new Error("auth cancelled");
+      opts._tried = true;
+      continue;
+    }
+    return r;
+  }
+  throw new Error("auth failed");
+}
+
+// ---------- status ----------
+async function loadStatus(){
+  try {
+    const r = await api("/api/status");
+    if (!r.ok) return;
+    statusCache = await r.json();
+    renderStatus(statusCache);
+    lastReq = Date.now();
+  } catch(e) { /* transient */ }
+}
+function fmtUptime(s){
+  s = Math.max(0, s|0);
+  const d = Math.floor(s/86400), h = Math.floor(s%86400/3600), m = Math.floor(s%3600/60), ss = s%60;
+  return (d? d+"d ":"") + (h? h+"h ":"") + (m? m+"m ":"") + ss+"s";
+}
+function renderStatus(s){
+  $("meta").textContent = s.device_name + " - v" + s.version + " - " + fmtUptime(s.uptime);
+
+  const rOn = s.relay === "on";
+  const rDot = $("r-dot"), rLab = $("r-label");
+  rDot.className = "dot " + (rOn ? "on" : "off");
+  rLab.textContent = s.relay_state === "transitioning" ? "..." : (rOn ? "ON" : "OFF");
+
+  const busy = s.relay_busy;
+  $("b-on").disabled = busy; $("b-off").disabled = busy; $("b-reboot").disabled = busy;
+  if (busy && s.reboot) {
+    $("reboot-box").classList.remove("hidden");
+    $("reboot-phase").textContent = s.reboot.phase === "power_off" ? "Power OFF" : "Power ON";
+    const rem = Math.max(0, Math.ceil(s.reboot.remaining_ms/1000));
+    $("reboot-rem").textContent = rem + " s";
+    const total = s.reboot.total_ms || 1;
+    $("reboot-bar").style.width = (100 - 100*Math.min(1, s.reboot.remaining_ms/total)) + "%";
+  } else {
+    $("reboot-box").classList.add("hidden");
+  }
+
+  const w = s.watchdog || {};
+  const wst = w.enabled ? w.state : "disabled";
+  $("wd-state").textContent = wst.toUpperCase();
+  const wdBlink = wst === "standby";
+  $("wd-dot").className = "dot " + (wst === "lockout" ? "off" : (wst === "disabled" ? "" : (wst === "healthy" ? "on" : "warn"))) + (wdBlink ? " blink" : "");
+  $("wd-failures").textContent = w.failures ?? 0;
+  $("wd-reboots").textContent = (w.reboots ?? 0) + " / " + (w.max_reboots ?? 0);
+  $("wd-mode").textContent = w.mode === "any" ? "ANY fails" : "ALL fails";
+
+  const wf = s.wifi || {};
+  $("sta-state").textContent = wf.sta_connected ? "CONNECTED" : "DISCONNECTED";
+  $("sta-dot").className = "dot " + (wf.sta_connected ? "on" : "off");
+  $("sta-ip").textContent = wf.sta_ip || "";
+  $("ap-state").textContent = wf.ap_active ? "ACTIVE" : "DOWN";
+  $("ap-dot").className = "dot " + (wf.ap_active ? "on" : "off");
+  $("rssi").textContent = wf.rssi ? wf.rssi + " dBm" : "-";
+
+  const mq = s.mqtt || {};
+  $("mq-state").textContent = mq.enabled
+    ? (mq.connected ? "CONNECTED" : "offline")
+    : "disabled";
+  $("mq-dot").className = "dot " + (mq.enabled && mq.connected ? "on" : (mq.enabled ? "warn" : ""));
+  $("mq-topic").textContent = mq.event_topic || "-";
+
+  const lr = s.last_reboot || {kind:"none"};
+  if (lr.kind === "none") {
+    $("last-reboot").textContent = "never";
+  } else {
+    let lrval = lr.kind;
+    if (lr.wall_time > 0) lrval += " · " + new Date(lr.wall_time*1000).toLocaleString();
+    $("last-reboot").textContent = lrval;
+  }
+  const lr2 = s.last_reset || {reason:"none"};
+  let rstrip = lr2.reason;
+  if (lr2.known && lr2.wall_time > 0) rstrip += " · " + new Date(lr2.wall_time*1000).toLocaleString();
+  else if (lr2.known && lr2.uptime > 0) rstrip += " · prior up " + fmtUptime(lr2.uptime);
+  $("esp32-reset").textContent = rstrip === "none" ? "never" : rstrip;
+  $("boot-policy").textContent = s.boot_policy || "-";
+  $("fw-ver").textContent = "v" + (s.version || "?");
+
+  const ota = s.ota || {};
+  const ost = ota.state || "unknown";
+  $("ota-slot").textContent = (ota.slot || "-") + " · " + ost.toUpperCase();
+  $("ota-dot").className = "dot " + (ost === "valid" ? "on" : (ost === "pending_verify" ? "warn" : "off"));
+}
+
+// ---------- actions ----------
+async function post(path){ try { const r = await api(path, {method:"POST"}); if (!r.ok) toast(await r.text()); else toast("done"); } catch(e){ toast(e.message); } }
+$("b-on").onclick = ()=>post("/api/relay/on");
+$("b-off").onclick = ()=>post("/api/relay/off");
+$("b-reboot").onclick = ()=>post("/api/relay/reboot");
+$("b-rebootdev").onclick = ()=>post("/api/reboot-device");
+$("b-resetwd").onclick = ()=>post("/api/watchdog/reset");
+$("b-clearev").onclick = async () => {
+  try { const r = await api("/api/events/clear", {method:"POST"}); if (!r.ok) return toast("clear failed: " + r.status); } catch(e){ return toast(e.message); }
+  $("ev").innerHTML = "";
+  loadEvents();
+};
+$("b-factory").onclick = async ()=>{
+  if (!confirm("Factory reset: wipe all settings and reboot? The relay will turn ON.")) return;
+  try { await api("/api/factory-reset", {method:"POST"}); toast("resetting..."); setTimeout(()=>location.reload(), 4000); } catch(e){ toast(e.message); }
+};
+
+// ---------- tabs ----------
+const tabs = ["tab-status", "tab-config", "tab-watchdog", "tab-events"];
+function selectTab(tab) {
+  if (!tabs.includes(tab)) tab = "tab-status";
+  document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+  tabs.forEach(t => $(t).classList.toggle("hidden", t !== tab));
+  localStorage.setItem("nw_tab", tab);
+  if (tab === "tab-config" || tab === "tab-watchdog") loadConfig();
+  if (tab === "tab-events") loadEvents();
+}
+document.querySelectorAll(".tabs button").forEach(b => {
+  b.onclick = () => selectTab(b.dataset.tab);
+});
+selectTab(localStorage.getItem("nw_tab"));
+
+// ---------- config form ----------
+let configData = null;
+async function loadConfig(){
+  try {
+    const r = await api("/api/config");
+    if (!r.ok) { toast("config: " + r.status); return; }
+    configData = await r.json();
+    const c = configData, w = c.watchdog || {};
+    $("c-name").value = c.device_name || "";
+    $("c-policy").value = c.boot_policy || "always_on";
+    $("c-apssid").value = (c.ap||{}).ssid || "";
+    $("c-appass").value = "";
+    $("c-appass").placeholder = (c.ap||{}).password_mode === "derived" ? "derived default; keep current" : "keep current";
+    $("c-apch").value = (c.ap||{}).channel || 1;
+    $("c-apcl").value = (c.ap||{}).max_clients || 4;
+    $("c-wen").checked = !!(c.wifi||{}).enabled;
+    $("c-wssid").value = (c.wifi||{}).ssid || "";
+    $("c-wpass").value = "";
+    $("c-wpass").placeholder = (c.wifi||{}).password_configured ? "keep current" : "not set";
+    $("c-huser").value = (c.http_auth||{}).user || "admin";
+    $("c-hpass").value = "";
+    $("c-hpass").placeholder = "keep current";
+
+    const m = c.mqtt || {};
+    $("c-me").checked = !!m.enabled;
+    $("c-mhost").value = m.host || "";
+    $("c-mport").value = m.port || 1883;
+    $("c-muser").value = m.username || "";
+    $("c-mpass").value = "";
+    $("c-mpass").placeholder = m.port===8883 || m.tls ? "keep current" : "none";
+    $("c-mtopic").value = m.topic || "plug";
+    $("c-mtls").checked = !!m.tls;
+
+    $("w-en").checked = !!w.enabled;
+    $("w-mode").value = w.mode === "any" ? "any" : "all";
+    $("w-interval").value = w.interval_ms; $("w-timeout").value = w.timeout_ms;
+    $("w-fthr").value = w.failure_threshold; $("w-cfrm").value = w.confirm_failures;
+    $("w-sthr").value = w.success_threshold; $("w-max").value = w.max_reboots;
+    $("w-grace").value = w.boot_grace_ms; $("w-off").value = w.power_off_ms;
+    $("w-window").value = w.window_ms;
+    renderProbes(w.probes || []);
+  } catch(e){ toast(e.message); }
+}
+function renderProbes(probes){
+  const box = $("probes");
+  box.innerHTML = "";
+  probes.forEach((p,i) => {
+    const d = document.createElement("div");
+    d.className = "probe";
+    d.innerHTML = '<select data-i="'+i+'" class="p-type">' +
+      '<option value="ping">ping</option><option value="tcp">tcp</option>' +
+      '<option value="http">http</option><option value="dns">dns</option></select>' +
+      '<input data-i="'+i+'" class="p-target" placeholder="192.168.1.1" maxlength="63">' +
+      '<input data-i="'+i+'" class="p-port" placeholder="80" maxlength="5">' +
+      '<input data-i="'+i+'" class="p-url" placeholder="/" maxlength="159">' +
+      '<button class="del" data-i="'+i+'">X</button>';
+    d.querySelector(".p-type").value = p.type || "ping";
+    d.querySelector(".p-target").value = p.target || "";
+    d.querySelector(".p-port").value = p.port || "";
+    d.querySelector(".p-url").value = p.url || "/";
+    box.appendChild(d);
+  });
+}
+$("b-addprobe").onclick = ()=>{
+  const probes = configData.watchdog.probes || [];
+  probes.push({type:"ping", target:"192.168.1.1", port:80, url:"/"});
+  configData.watchdog.probes = probes;
+  renderProbes(probes);
+};
+document.addEventListener("click", e => {
+  if (e.target.classList && e.target.classList.contains("del")) {
+    const probes = configData.watchdog.probes || [];
+    probes.splice(+e.target.dataset.i, 1);
+    configData.watchdog.probes = probes;
+    renderProbes(probes);
+  }
+});
+function collectProbes(){
+  const out = [];
+  document.querySelectorAll("#probes .probe").forEach(row => {
+    out.push({
+      type: row.querySelector(".p-type").value,
+      target: row.querySelector(".p-target").value,
+      port: +row.querySelector(".p-port").value || 0,
+      url: row.querySelector(".p-url").value || "/"
+    });
+  });
+  return out;
+}
+$("b-savecfg").onclick = async ()=>{
+  const body = {
+    device_name: $("c-name").value,
+    boot_policy: $("c-policy").value,
+    ap: { ssid: $("c-apssid").value,
+          channel: +$("c-apch").value||1, max_clients: +$("c-apcl").value||4 },
+    wifi: { enabled: $("c-wen").checked, ssid: $("c-wssid").value },
+    http_auth: { user: $("c-huser").value },
+    mqtt: { enabled: $("c-me").checked,
+            host: $("c-mhost").value,
+            port: +$("c-mport").value||1883,
+            username: $("c-muser").value,
+            topic: $("c-mtopic").value || "plug",
+            tls: $("c-mtls").checked },
+    watchdog: configData ? (configData.watchdog || {}) : {}
+  };
+  if ($("c-appass").value) body.ap.password = $("c-appass").value;
+  if ($("c-wpass").value) body.wifi.password = $("c-wpass").value;
+  if ($("c-hpass").value) body.http_auth.password = $("c-hpass").value;
+  if ($("c-mpass").value) body.mqtt.password = $("c-mpass").value;
+  try {
+    const r = await api("/api/config", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)});
+    if (!r.ok) { const j = await r.json().catch(()=>({})); toast("error: " + (j.error || r.status)); }
+    else toast("config saved");
+  } catch(e){ toast(e.message); }
+};
+$("b-savewd").onclick = async ()=>{
+  const body = {
+    enabled: $("w-en").checked,
+    mode: $("w-mode").value,
+    interval_ms: +$("w-interval").value,
+    timeout_ms: +$("w-timeout").value,
+    failure_threshold: +$("w-fthr").value,
+    confirm_failures: +$("w-cfrm").value,
+    success_threshold: +$("w-sthr").value,
+    max_reboots: +$("w-max").value,
+    boot_grace_ms: +$("w-grace").value,
+    power_off_ms: +$("w-off").value,
+    window_ms: +$("w-window").value,
+    probes: collectProbes()
+  };
+  try {
+    const r = await api("/api/watchdog", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)});
+    if (!r.ok) { const j = await r.json().catch(()=>({})); toast("error: " + (j.error || r.status)); }
+    else toast("watchdog saved");
+  } catch(e){ toast(e.message); }
+};
+
+// ---------- events ----------
+async function loadEvents(){
+  try {
+    const r = await api("/api/events");
+    if (!r.ok) return;
+    const list = await r.json();
+    const ul = $("ev");
+    ul.innerHTML = "";
+    list.forEach(e => {
+      const li = document.createElement("li");
+      const t = document.createElement("span"); t.className="t";
+      t.textContent = e.wall && e.wall > 0
+        ? new Date(e.wall*1000).toLocaleString()
+        : fmtUptime(e.uptime);
+      const m = document.createElement("span"); m.className="m";
+      m.innerHTML = "<b>" + (e.label||e.type) + "</b> " + escapeHtml(e.msg||"");
+      li.appendChild(t); li.appendChild(m);
+      ul.appendChild(li);
+    });
+    if (!list.length) ul.innerHTML = "<li>No events yet</li>";
+  } catch(e){ toast(e.message); }
+}
+function escapeHtml(s){ return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+
+// ---------- OTA ----------
+$("ota-zone").onclick = ()=>$("ota-file").click();
+
+// Polls /api/status until the device is back after a reboot. A network error
+// here is expected: the device restarts right after accepting the image, so
+// the connection dies before the HTTP response lands.
+// prevOta is the slot snapshot taken before the upload, used to tell a
+// successful switch apart from an automatic rollback.
+async function waitForReboot(prevOta, timeoutMs){
+  const deadline = Date.now() + (timeoutMs || 120000);
+  let waited = 0;
+  while (Date.now() < deadline) {
+    await new Promise(res => setTimeout(res, 2000));
+    waited += 2000;
+    toast("device rebooting... " + Math.round(waited/1000) + "s", 2500);
+    try {
+      const r = await api("/api/status");
+      if (!r.ok) continue;
+      const s = await r.json();
+      const ota = s.ota || {};
+      const rebooted = (s.uptime || 0) < 180;   // device restarted recently
+      const switched = !!(prevOta && prevOta.slot && ota.slot && ota.slot !== prevOta.slot);
+      let head = "device back online", tail = "";
+      if (switched)            { head = "update OK";                   tail = ""; }
+      else if (rebooted)       { head = "update failed — rolled back";  tail = "previous firmware kept"; }
+      else                     { head = "upload failed";                tail = "device still running — retry"; }
+      toast(head + " · v" + (s.version || "?") + " · slot " + (ota.slot || "?") + " · " + (ota.state || "?").toUpperCase()
+            + (tail ? " — " + tail : ""), 8000);
+      setTimeout(()=>location.reload(), 3000);
+      return true;
+    } catch(e){ /* still rebooting, keep polling */ }
+  }
+  toast("device not back after " + Math.round(waited/1000) + "s — check it manually", 8000);
+  return false;
+}
+
+$("ota-file").onchange = async e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  if (!confirm("Upload " + f.name + " (" + f.size + " bytes)? The device will reboot.")) return;
+  const prevOta = (statusCache && statusCache.ota) ? statusCache.ota : null;  // snapshot before upload
+  toast("uploading...");
+  let r;
+  try {
+    r = await api("/api/ota", {method:"POST", headers:{"Content-Type":"application/octet-stream"}, body: f});
+  } catch(err) {
+    // Network drop mid-response means the device accepted the image and is
+    // already rebooting — treat it as success and wait for it to come back.
+    toast("upload received, device rebooting...");
+    await waitForReboot(prevOta);
+    return;
+  }
+  if (!r.ok) {
+    let detail = "";
+    try { detail = " — " + (await r.text()).slice(0, 120); } catch(e){}
+    toast("OTA failed: " + r.status + detail, 8000);
+    return;
+  }
+  toast("upload OK, device rebooting...");
+  await waitForReboot(prevOta);
+};
+
+// ---------- polling ----------
+loadStatus();
+setInterval(loadStatus, 2000);
+setInterval(()=>{ if (statusCache) renderStatus(statusCache); }, 1000);
+// Poll events only while the Events tab is open.
+setInterval(()=>{ if (!document.getElementById("tab-events").classList.contains("hidden")) loadEvents(); }, 5000);
+</script>
+</body>
+</html>

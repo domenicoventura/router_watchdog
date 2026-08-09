@@ -1,0 +1,10 @@
+{
+  "name": "cjson",
+  "version": "1.7.18",
+  "description": "cJSON - Ultralightweight JSON parser in ANSI C (vendored, MIT)",
+  "build": {
+    "srcDir": ".",
+    "srcFiles": ["cJSON.c"],
+    "flags": ["-Wno-unused-parameter"]
+  }
+}
